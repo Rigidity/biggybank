@@ -1,0 +1,51 @@
+struct TopUpSpend {
+    spend_path = 0,
+    old_amount: Int,
+    new_amount: Int,
+}
+
+struct MeltSpend {
+    spend_path = 1,
+}
+
+type Spend = TopUpSpend | MeltSpend;
+
+fn main(
+    MOD_HASH: Bytes32,
+    PUBLIC_KEY: PublicKey,
+    TIMELOCK_SECONDS: Int,
+    spend: Spend,
+) -> List<Condition> {
+    let agg_sig = AggSigMe {
+        public_key: PUBLIC_KEY,
+        message: tree_hash(spend),
+    };
+
+    if spend is TopUpSpend {
+        assert spend.new_amount > spend.old_amount;
+
+        let assert_amount = AssertMyAmount {
+            amount: spend.old_amount,
+        };
+
+        let create_coin = CreateCoin {
+            puzzle_hash: curry_piggy_bank(MOD_HASH, PUBLIC_KEY, TIMELOCK_SECONDS),
+            amount: spend.new_amount,
+        };
+
+        [agg_sig, assert_amount, create_coin]
+    } else {
+        let timelock = AssertSecondsRelative {
+            seconds: TIMELOCK_SECONDS,
+        };
+        [agg_sig, timelock]
+    }
+}
+
+inline fn curry_piggy_bank(MOD_HASH: Bytes32, PUBLIC_KEY: PublicKey, TIMELOCK_SECONDS: Int) -> Bytes32 {
+    curry_tree_hash(MOD_HASH, [
+        tree_hash_atom(MOD_HASH),
+        tree_hash_atom(PUBLIC_KEY as Bytes),
+        tree_hash_atom(TIMELOCK_SECONDS as Bytes),
+    ])
+}
